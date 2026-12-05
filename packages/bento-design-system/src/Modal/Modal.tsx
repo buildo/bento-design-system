@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import {
   ActionsProps,
   ButtonProps,
@@ -82,12 +82,6 @@ export function CustomModal(props: CustomModalProps) {
 
 export function Modal(props: Props) {
   const config = useBentoConfig().modal;
-  // Trigger the primary action on 'Enter' if there is one
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => e.code === "Enter" && props.primaryAction?.onPress();
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  });
 
   const { defaultMessages } = useDefaultMessages();
 
@@ -145,6 +139,8 @@ export function Modal(props: Props) {
           loadingMessage={props.loadingMessage}
           error={props.error}
           errorBannerWidth={props.errorBannerWidth || config.defaultErrorBannerWidth}
+          // Trigger the primary action on 'Enter' if there is one
+          triggerPrimaryActionOnEnter
         />
       </Box>
     </CustomModal>

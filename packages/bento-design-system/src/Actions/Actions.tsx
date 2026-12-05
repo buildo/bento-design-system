@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   LocalizedString,
   Column,
@@ -22,7 +22,37 @@ type Props = {
   loadingMessage?: LocalizedString;
   error?: LocalizedString;
   errorBannerWidth?: "content" | "fill";
+  /**
+   * When true, pressing Enter anywhere in the page triggers the primary action
+   * (unless it is disabled or already loading).
+   * Enter keystrokes that are part of an IME composition, that come from a textarea or a
+   * contentEditable element, or that have already been handled (`defaultPrevented`) are ignored.
+   */
+  triggerPrimaryActionOnEnter?: boolean;
 };
+
+/**
+ * Whether a keydown event should be treated as a request to trigger the primary action.
+ */
+function isPrimaryActionEnterKey(e: KeyboardEvent): boolean {
+  if (e.key !== "Enter" || e.repeat || e.defaultPrevented) {
+    return false;
+  }
+  // Enter is also used to confirm the conversion while composing text with an IME (e.g. Japanese
+  // or Chinese input). `keyCode === 229` covers browsers that don't set `isComposing` reliably.
+  if (e.isComposing || e.keyCode === 229) {
+    return false;
+  }
+  // Enter inserts a new line in multi-line inputs
+  const target = e.target;
+  if (
+    target instanceof HTMLElement &&
+    (target instanceof HTMLTextAreaElement || target.isContentEditable)
+  ) {
+    return false;
+  }
+  return true;
+}
 
 export function Actions({
   primaryAction,
@@ -31,11 +61,29 @@ export function Actions({
   loadingMessage,
   error,
   errorBannerWidth: errorBannerWidth_,
+  triggerPrimaryActionOnEnter = false,
 }: Props) {
   const config = useBentoConfig().actions;
   const size = size_ ?? config.defaultSize;
   const errorBannerWidth = errorBannerWidth_ ?? config.defaultErrorBannerWidth;
   const [isLoading, setIsLoading] = useState(false);
+
+  const onPrimaryActionPress = () => {
+    if (!primaryAction) return;
+    setIsLoading(true);
+    Promise.resolve(primaryAction.onPress()).then(() => setIsLoading(false));
+  };
+
+  useEffect(() => {
+    if (!triggerPrimaryActionOnEnter) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (primaryAction && !primaryAction.isDisabled && !isLoading && isPrimaryActionEnterKey(e)) {
+        onPrimaryActionPress();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
 
   const primaryActionButton = primaryAction && (
     <Button
@@ -44,10 +92,7 @@ export function Actions({
       kind={config.primaryActionButtonKind}
       hierarchy={primaryAction.isDestructive ? "danger" : "primary"}
       size={size}
-      onPress={() => {
-        setIsLoading(true);
-        Promise.resolve(primaryAction.onPress()).then(() => setIsLoading(false));
-      }}
+      onPress={onPrimaryActionPress}
     />
   );
   const secondaryActionButton = secondaryAction && (
